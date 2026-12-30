@@ -1,0 +1,19 @@
+// Init script do Gradle (--init-script): põe o espelho do Maven Central do
+// Google antes dos repositórios que engine/android/settings.gradle declara.
+// O repo.maven.apache.org responde 429 aos runners do GitHub com frequência;
+// o que não estiver no espelho continua vindo dos repositórios originais.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+def first = { RepositoryHandler repos ->
+    def m = repos.maven {
+        name = 'MavenCentralGoogleMirror'
+        url = mirror
+    }
+    repos.remove(m)
+    repos.addFirst(m)
+}
+
+settingsEvaluated { settings ->
+    first(settings.pluginManagement.repositories)
+    first(settings.dependencyResolutionManagement.repositories)
+}

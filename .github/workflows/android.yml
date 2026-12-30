@@ -99,6 +99,8 @@ jobs:
             "-PwugenUpdateApk=$APK_NAME"
             "-PwugenFolder=$SHARED_FOLDER"
             "-PwugenResOverlay=$GITHUB_WORKSPACE/android/res"
+            # espelho do Maven Central antes dos repositórios do Wugen (429)
+            "--init-script=$GITHUB_WORKSPACE/android/gradle/espelho-maven.gradle"
           )
           cd engine/android
           # o Maven às vezes recusa downloads (429): baixa os plugins antes,
