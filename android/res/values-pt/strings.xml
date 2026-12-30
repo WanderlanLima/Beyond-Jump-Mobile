@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stopped">O Beyond Jump Mobile precisou parar</string>
+    <string name="folder_title">Pasta BeyondJumpMobile</string>
+    <string name="folder_why">O Beyond Jump Mobile quer criar uma pasta BeyondJumpMobile neste aparelho, onde você coloca personagens, cenários, músicas e temas com qualquer gerenciador de arquivos. Ela continua existindo se o aplicativo for desinstalado.\n\nPara isso, o Android pede que você permita o acesso aos arquivos. Sem essa permissão, o + da tela de título continua importando conteúdo.</string>
+    <string name="up_to_date">O Beyond Jump Mobile está atualizado</string>
+    <string name="allow_install">Permita que o Beyond Jump Mobile instale as próprias atualizações e volte</string>
+    <string name="other_key">Esta atualização foi assinada com outra chave. Desinstale o Beyond Jump Mobile e instale o APK novo; a pasta BeyondJumpMobile continua.</string>
+</resources>

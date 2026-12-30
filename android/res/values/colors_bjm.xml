@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- fundo do ícone PROVISÓRIO (veja README: "Ícone") -->
+    <color name="bjm_icon_background">#1b2a6b</color>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Beyond Jump Mobile: only the texts of the Wugen app that name it; the
+     others come from engine/android/app/src/main/res as they are. -->
+<resources>
+    <string name="app_name" translatable="false">Beyond Jump Mobile</string>
+    <string name="stopped">Beyond Jump Mobile had to stop</string>
+    <string name="folder_title">BeyondJumpMobile folder</string>
+    <string name="folder_why">Beyond Jump Mobile wants to make a BeyondJumpMobile folder on this device, where you put fighters, stages, music and themes with any file manager. It stays when the app is uninstalled.\n\nFor this, Android asks you to allow access to files. Without it, the + on the title still imports content.</string>
+    <string name="up_to_date">Beyond Jump Mobile is up to date</string>
+    <string name="allow_install">Allow Beyond Jump Mobile to install its updates, then come back</string>
+    <string name="other_key">This update is signed with another key. Uninstall Beyond Jump Mobile and install the new APK; the BeyondJumpMobile folder stays.</string>
+</resources>

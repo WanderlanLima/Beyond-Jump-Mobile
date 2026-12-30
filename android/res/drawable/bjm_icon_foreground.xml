@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PROVISÓRIO: "BJ" em blocos, gerado à mão; não é arte do BJUS -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#ffffff" android:pathData="M26,36h5v5h-5zM31,36h5v5h-5zM36,36h5v5h-5zM41,36h5v5h-5zM66,36h5v5h-5zM71,36h5v5h-5zM76,36h5v5h-5zM26,41h5v5h-5zM46,41h5v5h-5zM71,41h5v5h-5zM26,46h5v5h-5zM46,46h5v5h-5zM71,46h5v5h-5zM26,51h5v5h-5zM31,51h5v5h-5zM36,51h5v5h-5zM41,51h5v5h-5zM71,51h5v5h-5zM26,56h5v5h-5zM46,56h5v5h-5zM56,56h5v5h-5zM71,56h5v5h-5zM26,61h5v5h-5zM46,61h5v5h-5zM56,61h5v5h-5zM71,61h5v5h-5zM26,66h5v5h-5zM31,66h5v5h-5zM36,66h5v5h-5zM41,66h5v5h-5zM61,66h5v5h-5zM66,66h5v5h-5z" />
+</vector>

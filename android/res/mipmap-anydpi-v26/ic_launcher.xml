@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone PROVISÓRIO do Beyond Jump Mobile: as letras "BJ" em blocos.
+     Troque pelos ícones do BJUS (veja README: "Ícone"). -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/bjm_icon_background" />
+    <foreground android:drawable="@drawable/bjm_icon_foreground" />
+    <monochrome android:drawable="@drawable/bjm_icon_foreground" />
+</adaptive-icon>

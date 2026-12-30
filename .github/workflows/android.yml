@@ -1,0 +1,189 @@
+# O APK do Beyond Jump Mobile. Cada push na main (e um disparo manual) compila
+# o Wugen de engine/ com os patches de patches/ e a camada de android/res/, e
+# troca o APK da pre-release `android-latest`, cujo link não muda:
+#   https://github.com/<dono>/<repo>/releases/download/android-latest/beyond-jump-mobile.apk
+# Segue o .github/workflows/android.yml do Wugen-engine.
+name: APK Android
+on:
+  workflow_dispatch:
+    inputs:
+      abis:
+        description: ABIs separadas por vírgula (arm64-v8a, armeabi-v7a, x86_64)
+        default: arm64-v8a
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  ABIS: ${{ inputs.abis || 'arm64-v8a' }}
+  # o que faz deste APK o Beyond Jump Mobile (veja README: "O que muda no Wugen")
+  APP_ID: io.github.wanderlanlima.beyondjump
+  APK_NAME: beyond-jump-mobile.apk
+  SHARED_FOLDER: BeyondJumpMobile
+  CATALOG_URL: https://github.com/WanderlanLima/Wugen-conteudo/releases/download/catalogo/catalog.json
+  DEFAULT_THEME: beyond
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Patches no Wugen
+        run: scripts/aplicar-patches.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: engine/android/**/*.gradle*
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+      - uses: actions/cache@v4
+        with:
+          path: engine/reference/mugen-1.1b1
+          key: mugen-1.1b1
+      - name: Dados base do MUGEN
+        working-directory: engine
+        run: reference/fetch.sh mugen && scripts/stage-data.sh
+      - name: SDK e NDK
+        run: |
+          set +o pipefail
+          yes | "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager 'platforms;android-36' 'ndk;27.3.13750724' > /dev/null
+      - name: Keystore
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::sem o secret ANDROID_KEYSTORE_BASE64: assinado com uma chave descartável, este APK não instala por cima de outro"
+          fi
+      - name: Build
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          OFFICIAL_SERVER: ${{ vars.RUGEN_OFFICIAL_SERVER }}
+          # a chave pública com que play.rugen.dev assina (GET /v1/identity), a mesma do Wugen
+          OFFICIAL_KEY: ${{ vars.RUGEN_OFFICIAL_KEY || 'dd332d4f1a0cf2c7390816d3a39f38d5a275fe3e1bc9937ca2c781b90173ecf4' }}
+        run: |
+          # ausente, não vazio: é lido na compilação
+          if [ -n "$OFFICIAL_SERVER" ]; then export RUGEN_OFFICIAL_SERVER="$OFFICIAL_SERVER"; fi
+          export RUGEN_OFFICIAL_KEY="$OFFICIAL_KEY"
+          # lidos pelo Rust na compilação (patches/0002)
+          export WUGEN_DEFAULT_CATALOG="$CATALOG_URL"
+          export WUGEN_DEFAULT_THEME="$DEFAULT_THEME"
+          export WUGEN_RELEASES_PAGE="https://github.com/$GITHUB_REPOSITORY/releases"
+          # lidos pelo Gradle (patches/0001)
+          props=(
+            "-PrugenAbis=$ABIS"
+            "-PrugenBuild=$GITHUB_RUN_NUMBER"
+            "-PwugenApplicationId=$APP_ID"
+            "-PwugenUpdateUrl=https://github.com/$GITHUB_REPOSITORY/releases/download/android-latest/"
+            "-PwugenUpdateApk=$APK_NAME"
+            "-PwugenFolder=$SHARED_FOLDER"
+            "-PwugenResOverlay=$GITHUB_WORKSPACE/android/res"
+          )
+          cd engine/android
+          # o Maven às vezes recusa downloads (429): baixa os plugins antes,
+          # com algumas tentativas, para um erro real de build falhar na hora
+          for wait in 30 90 180 0; do
+            ./gradlew --no-daemon help "${props[@]}" && break
+            [ "$wait" = 0 ] && exit 1
+            sleep "$wait"
+          done
+          ./gradlew --no-daemon assembleRelease "${props[@]}"
+      - name: O APK tem o jogo e é o Beyond Jump Mobile
+        run: |
+          apk=engine/android/app/build/outputs/apk/release/app-release.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          unzip -l "$apk" | tee /tmp/apk.txt
+          for abi in ${ABIS//,/ }; do
+            grep -q "lib/$abi/librugen.so" /tmp/apk.txt
+            grep -q "lib/$abi/libc++_shared.so" /tmp/apk.txt
+          done
+          grep -q assets/rugen-assets.zip /tmp/apk.txt
+          for abi in ${ABIS//,/ }; do
+            unzip -qo "$apk" "lib/$abi/librugen.so" -d /tmp/so
+            readelf -dW "/tmp/so/lib/$abi/librugen.so" | grep NEEDED | tee /tmp/needed.txt
+            grep -q 'libc++_shared.so' /tmp/needed.txt
+            # os padrões do BJUS entraram no binário
+            strings "/tmp/so/lib/$abi/librugen.so" > /tmp/so.txt
+            grep -qF "$CATALOG_URL" /tmp/so.txt
+            grep -qF "https://github.com/$GITHUB_REPOSITORY/releases" /tmp/so.txt
+          done
+          # nenhum personagem, cenário ou música do jogo dentro do APK
+          if unzip -Z1 "$apk" | grep -Ei '\.(rgc|rgs|mp3|ogg|flac)$'; then
+            echo "::error::o APK leva conteúdo do jogo"; exit 1
+          fi
+          unzip -p "$apk" assets/rugen-assets.zip > /tmp/assets.zip
+          if unzip -Z1 /tmp/assets.zip | grep -Ei '\.(rgc|rgs|mp3|ogg|flac)$|^chars/|^stages/'; then
+            echo "::error::rugen-assets.zip leva conteúdo do jogo"; exit 1
+          fi
+          "$tools/apksigner" verify --print-certs "$apk"
+          "$tools/aapt2" dump badging "$apk" > /tmp/badging.txt
+          head -5 /tmp/badging.txt
+          grep -q "^package: name='$APP_ID'" /tmp/badging.txt
+          grep -q "^application-label:'Beyond Jump Mobile'" /tmp/badging.txt
+          mkdir out && cp "$apk" "out/$APK_NAME"
+          (cd out && sha256sum "$APK_NAME" | tee "$APK_NAME.sha256")
+          # o que o app instalado lê para oferecer esta build (Updater.java)
+          jq -n \
+            --argjson code "$(sed -n "s/^package:.* versionCode='\([0-9]*\)'.*/\1/p" /tmp/badging.txt)" \
+            --arg name "$(sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p" /tmp/badging.txt)" \
+            --argjson size "$(stat -c %s "out/$APK_NAME")" \
+            --arg sha "$(cut -d' ' -f1 "out/$APK_NAME.sha256")" \
+            '{versionCode: $code, versionName: $name, size: $size, sha256: $sha}' | tee out/update.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beyond-jump-mobile
+          path: out/
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: apk
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: beyond-jump-mobile
+          path: out
+      - name: Troca o APK de android-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<TXT
+          APK gerado automaticamente do commit ${GITHUB_SHA:0:7} (build $GITHUB_RUN_NUMBER), ABIs: $ABIS. Android 8.0 ou mais novo.
+
+          Motor: Wugen (WanderlanLima/Wugen-engine, MIT/Apache-2.0). Personagens, cenários e músicas não vêm no APK: o jogo baixa sob demanda do catálogo do Wugen-conteudo.
+
+          Versão de teste. Contém arquivos base do M.U.G.E.N 1.1b1 da Elecbyte (CC BY-NC 3.0, uso não comercial).
+          TXT
+          if gh release view android-latest > /dev/null 2>&1; then
+            gh release edit android-latest --prerelease --title "Beyond Jump Mobile (build $GITHUB_RUN_NUMBER)" --notes-file notes.md
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/android-latest" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+          else
+            gh release create android-latest --prerelease --target "$GITHUB_SHA" --title "Beyond Jump Mobile (build $GITHUB_RUN_NUMBER)" --notes-file notes.md
+          fi
+          gh release upload android-latest "out/$APK_NAME" "out/$APK_NAME.sha256" --clobber
+          # por último: nunca anunciar um APK que ainda não está lá
+          gh release upload android-latest out/update.json --clobber

@@ -1,0 +1,92 @@
+diff --git a/crates/app/src/catalog.rs b/crates/app/src/catalog.rs
+index 8f39be7..6e95247 100644
+--- a/crates/app/src/catalog.rs
++++ b/crates/app/src/catalog.rs
+@@ -23,9 +23,13 @@ use serde::Deserialize;
+ 
+ use crate::universe::Group;
+ 
+-/// Where the catalogue is, unless `WUGEN_CATALOG` says otherwise.
+-const URL: &str =
+-    "https://github.com/WanderlanLima/Wugen-conteudo/releases/download/catalogo/catalog.json";
++/// Where the catalogue is, unless `WUGEN_CATALOG` says otherwise: the one
++/// `WUGEN_DEFAULT_CATALOG` named when the game was built (Android has no
++/// environment to set), else Wugen-conteudo's.
++const URL: &str = match option_env!("WUGEN_DEFAULT_CATALOG") {
++    Some(url) => url,
++    None => "https://github.com/WanderlanLima/Wugen-conteudo/releases/download/catalogo/catalog.json",
++};
+ /// Where the catalogue is.
+ pub fn url() -> String {
+     std::env::var("WUGEN_CATALOG").unwrap_or_else(|_| URL.into())
+diff --git a/crates/app/src/config.rs b/crates/app/src/config.rs
+index 7809698..9e11b7c 100644
+--- a/crates/app/src/config.rs
++++ b/crates/app/src/config.rs
+@@ -981,13 +981,20 @@ impl<'de> Deserialize<'de> for InputDelay {
+     }
+ }
+ 
++/// The theme of a new install: `WUGEN_DEFAULT_THEME` when the game was
++/// built, else Strike.
++pub const DEFAULT_THEME: &str = match option_env!("WUGEN_DEFAULT_THEME") {
++    Some(theme) => theme,
++    None => "strike",
++};
++
+ impl Default for Video {
+     fn default() -> Self {
+         Self {
+             width: 1280,
+             height: 720,
+             fullscreen: false,
+-            theme: "strike".into(),
++            theme: DEFAULT_THEME.into(),
+             low_latency: true,
+             profile: "auto".into(),
+             render_scale: "auto".into(),
+@@ -1334,11 +1341,15 @@ mod tests {
+         assert!(back.update.check);
+     }
+ 
+-    /// New installs open in Strike; a saved theme stays.
++    /// New installs open in Strike (or the build's `WUGEN_DEFAULT_THEME`); a
++    /// saved theme stays.
+     #[test]
+     fn strike_is_the_default_theme() {
+         let c: Config = toml::from_str("[video]\nfullscreen = true\n").unwrap();
+-        assert_eq!(c.video.theme, "strike");
++        assert_eq!(c.video.theme, DEFAULT_THEME);
++        if option_env!("WUGEN_DEFAULT_THEME").is_none() {
++            assert_eq!(c.video.theme, "strike");
++        }
+         let c: Config = toml::from_str("[video]\ntheme = \"ink\"\n").unwrap();
+         assert_eq!(c.video.theme, "ink");
+     }
+diff --git a/crates/app/src/update.rs b/crates/app/src/update.rs
+index c7d868c..9d60b76 100644
+--- a/crates/app/src/update.rs
++++ b/crates/app/src/update.rs
+@@ -16,6 +16,13 @@ use crate::game::Transition;
+ use crate::lang::tf;
+ 
+ static UPDATER: OnceLock<Arc<Updater>> = OnceLock::new();
++/// The page the UPDATE tab's notes open on Android: `WUGEN_RELEASES_PAGE`
++/// when the game was built, else Wugen's releases.
++#[cfg(target_os = "android")]
++const RELEASES_PAGE: &str = match option_env!("WUGEN_RELEASES_PAGE") {
++    Some(url) => url,
++    None => "https://github.com/WanderlanLima/Wugen-engine/releases",
++};
+ /// The arguments to start the new binary with after an update.
+ static ARGS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+ /// Where the last opened link went (the rows say COPIED for a moment).
+@@ -181,7 +188,7 @@ pub fn action(what: &str) -> Option<Transition> {
+     {
+         match what {
+             "check" | "now" => crate::android::check_update(true),
+-            "notes" => open_url("https://github.com/WanderlanLima/Wugen-engine/releases"),
++            "notes" => open_url(RELEASES_PAGE),
+             _ => {}
+         }
+         if cfg!(target_os = "android") {

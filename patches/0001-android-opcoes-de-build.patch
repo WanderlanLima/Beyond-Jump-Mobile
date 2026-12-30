@@ -1,0 +1,105 @@
+diff --git a/android/app/build.gradle b/android/app/build.gradle
+index 4970eb8..1b93fa3 100644
+--- a/android/app/build.gradle
++++ b/android/app/build.gradle
+@@ -25,6 +25,29 @@ abis.each {
+     }
+ }
+ def minApi = 26
++// What makes this build its own app; every one defaults to Wugen's, so a
++// plain build stays the same. -PwugenApplicationId=... -PwugenUpdateUrl=...
++// (the folder holding update.json and the APK) -PwugenUpdateApk=...
++// -PwugenFolder=... (the folder on the shared storage) -PwugenResOverlay=...
++// (a res/ folder whose files override the app's: names, texts, icon)
++def option = { String name, String fallback -> (findProperty(name) ?: fallback) as String }
++def appId = option('wugenApplicationId', 'io.github.wanderlanlima.wugen')
++def updateUrl = option('wugenUpdateUrl', 'https://github.com/WanderlanLima/Wugen-engine/releases/download/android-latest/')
++def updateApk = option('wugenUpdateApk', 'wugen-android.apk')
++def sharedFolder = option('wugenFolder', 'Wugen')
++// relative to android/app, like every path in this file
++def resOverlay = findProperty('wugenResOverlay') ? file(findProperty('wugenResOverlay')) : null
++[updateUrl, updateApk, sharedFolder].each {
++    if (it.contains('"') || it.contains('\\')) {
++        throw new GradleException("wugen option with a quote or backslash: $it")
++    }
++}
++if (!updateUrl.endsWith('/')) {
++    throw new GradleException("wugenUpdateUrl must end with '/': $updateUrl")
++}
++if (resOverlay && !resOverlay.isDirectory()) {
++    throw new GradleException("wugenResOverlay: no folder $resOverlay")
++}
+ def jniDir = layout.buildDirectory.dir('rust/jniLibs')
+ def assetDir = layout.buildDirectory.dir('rugen/assets')
+ 
+@@ -34,7 +57,7 @@ android {
+     ndkVersion '27.3.13750724'
+ 
+     defaultConfig {
+-        applicationId 'io.github.wanderlanlima.wugen'
++        applicationId appId
+         minSdk minApi
+         targetSdk 35
+         // -PrugenBuild=<n>: the CI run, so that each APK installs over the last
+@@ -42,7 +65,11 @@ android {
+         versionCode((major * 10000 + minor * 100 + patch) * 10000 + build)
+         versionName build ? "$major.$minor.$patch.$build" : "$major.$minor.$patch"
+         ndk { abiFilters(*abis) }
++        buildConfigField 'String', 'UPDATE_URL', "\"$updateUrl\""
++        buildConfigField 'String', 'UPDATE_APK', "\"$updateApk\""
++        buildConfigField 'String', 'SHARED_FOLDER', "\"$sharedFolder\""
+     }
++    buildFeatures { buildConfig true }
+ 
+     // ANDROID_KEYSTORE (file), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS
+     // and ANDROID_KEY_PASSWORD sign the release; without them it is signed
+@@ -72,6 +99,12 @@ android {
+         jniLibs.srcDir jniDir
+         assets.srcDir assetDir
+     }
++    // a build type's resources override main's one by one (main's own
++    // folders cannot hold the same name twice)
++    if (resOverlay) {
++        sourceSets.debug.res.srcDir resOverlay
++        sourceSets.release.res.srcDir resOverlay
++    }
+     // already a zip; read in one piece by android.rs
+     androidResources { noCompress 'zip' }
+     lint { abortOnError true }
+diff --git a/android/app/src/main/java/dev/rugen/android/Storage.java b/android/app/src/main/java/dev/rugen/android/Storage.java
+index 66b91d2..0ccdf9d 100644
+--- a/android/app/src/main/java/dev/rugen/android/Storage.java
++++ b/android/app/src/main/java/dev/rugen/android/Storage.java
+@@ -35,7 +35,7 @@ final class Storage {
+     }
+ 
+     static File shared() {
+-        return new File(Environment.getExternalStorageDirectory(), "Wugen");
++        return new File(Environment.getExternalStorageDirectory(), BuildConfig.SHARED_FOLDER);
+     }
+ 
+     private static File own(Context c) {
+diff --git a/android/app/src/main/java/dev/rugen/android/Updater.java b/android/app/src/main/java/dev/rugen/android/Updater.java
+index 71f3df2..170ece9 100644
+--- a/android/app/src/main/java/dev/rugen/android/Updater.java
++++ b/android/app/src/main/java/dev/rugen/android/Updater.java
+@@ -41,8 +41,8 @@ import java.security.NoSuchAlgorithmException;
+ final class Updater {
+     static final int ALLOW_INSTALL = 10;
+ 
+-    private static final String BASE =
+-            "https://github.com/WanderlanLima/Wugen-engine/releases/download/android-latest/";
++    /** -PwugenUpdateUrl: the folder with update.json and the APK. */
++    private static final String BASE = BuildConfig.UPDATE_URL;
+     private static final long CHECK_EVERY_MS = 60 * 60 * 1000;
+ 
+     /** Tells the game's menus (from a worker thread). */
+@@ -227,7 +227,7 @@ final class Updater {
+     private void save(Release r, File apk, ProgressBar bar)
+             throws IOException, NoSuchAlgorithmException {
+         MessageDigest sha = MessageDigest.getInstance("SHA-256");
+-        HttpURLConnection c = open("wugen-android.apk");
++        HttpURLConnection c = open(BuildConfig.UPDATE_APK);
+         long done = 0;
+         try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(apk)) {
+             byte[] buf = new byte[1 << 16];
