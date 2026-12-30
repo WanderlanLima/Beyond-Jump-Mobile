@@ -135,6 +135,10 @@ base64 -w0 beyond-jump.jks
 O passo "Confere a chave" do workflow abre o keystore antes de compilar e diz
 o que não bate (senha do keystore, alias, senha da chave) sem mostrar nenhum
 valor. Um alias com espaço ou quebra de linha nas pontas é aceito com aviso.
+Se o alias não existir e o keystore tiver uma única chave privada, ela é usada
+(com aviso): é o caso de um `.p12` exportado pelo Windows
+(`New-SelfSignedCertificate` + `Export-PfxCertificate`), em que o nome dado
+fica só no certificado e o alias da chave é o GUID do contêiner.
 
 Pode ser a mesma chave do Wugen ou outra; como o `applicationId` é outro, os
 dois apps convivem de qualquer jeito.

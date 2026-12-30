@@ -114,7 +114,17 @@ jobs:
             use=$trimmed
             [ "$trimmed" != "$ALIAS" ] && echo "::warning::ANDROID_KEY_ALIAS tem espaço ou quebra de linha nas pontas: usando o alias sem eles"
           else
-            fail "nenhuma das ${#aliases[@]} entrada(s) do keystore tem o alias de ANDROID_KEY_ALIAS (${#ALIAS} caracteres), nem ignorando espaços nas pontas e maiúsculas. Veja os aliases com: keytool -list -v -keystore SEU_ARQUIVO | grep 'Alias name'"
+            # um .p12 exportado pelo Windows (Export-PfxCertificate) põe o nome
+            # só no certificado: o alias que o Java vê é o GUID do contêiner da
+            # chave. Com uma única chave privada não há o que escolher.
+            mapfile -t keys < <(awk '/^Alias name: /{a=substr($0,13)} /^Entry type: PrivateKeyEntry/{print a}' "$list")
+            if [ "${#keys[@]}" = 1 ]; then
+              use=${keys[0]}
+              echo "::add-mask::$use"
+              echo "::warning::ANDROID_KEY_ALIAS não é um alias do keystore; usando a única chave privada dele (keystore exportado pelo Windows?)"
+            else
+              fail "nenhuma das ${#aliases[@]} entrada(s) do keystore tem o alias de ANDROID_KEY_ALIAS (${#ALIAS} caracteres), nem ignorando espaços nas pontas e maiúsculas. Veja os aliases com: keytool -list -v -keystore SEU_ARQUIVO | grep 'Alias name'"
+            fi
           fi
           echo "::add-mask::$use"
           kt -certreq -alias "$use" -keystore "$ANDROID_KEYSTORE" -storepass "$STORE_PW" -keypass "$KEY_PW" > /dev/null 2>&1 \
