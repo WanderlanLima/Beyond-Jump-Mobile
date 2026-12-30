@@ -6,22 +6,19 @@ patches em `patches/`), APK compilado e publicado por este repositório na
 pre-release `android-latest`, com atualizador lendo o `update.json` daqui.
 
 ## Estado (30/12/2026)
-- Feito: submódulo fixado em `79820b6`, patches 0001 (Gradle/Java) e 0002
-  (Rust), camada `android/res/` (nome, textos, ícone provisório), workflow.
-- Medido no CI, run 52852631685 (disparo manual com `chave_descartavel`):
-  build verde; APK `io.github.wanderlanlima.beyondjump`, label "Beyond Jump
-  Mobile", versionCode 8000005, 41 314 936 bytes, sem `.rgc/.rgs/.mp3/.ogg/
-  .flac`, URL do catálogo e da página de releases dentro do `librugen.so`.
-  Não publicado (o modo descartável não publica).
-- Bloqueado: os runs da `main` com os secrets falham em "Confere a chave".
-  O keystore (PKCS12, 1 chave privada) abre com `ANDROID_KEYSTORE_PASSWORD`,
-  mas `ANDROID_KEY_ALIAS` (4 caracteres) não é o alias dessa chave.
+- Pronto: run 52854520430 (push na `main`, commit 732476b) verde e assinado
+  com a chave dos secrets (certificado `CN=Beyond Jump Mobile,
+  O=WanderlanLima`). Release `android-latest` (pre-release, build 6) com
+  `beyond-jump-mobile.apk` (41 314 936 bytes), `.sha256` e `update.json`
+  (versionCode 8000006, sha256 igual ao do `.sha256`).
+- O keystore é um `.p12` do Windows: o alias da chave é o GUID do contêiner,
+  não o `ANDROID_KEY_ALIAS`; o passo "Confere a chave" usa a única chave
+  privada e avisa no log.
 - Não verificado: o APK num celular (instalação, tema Beyond, download do
   catálogo, atualizador).
 
 ## Próximo passo verificável
-1. Ver o alias real: `keytool -list -v -keystore ARQUIVO | grep "Alias name"`.
-2. Corrigir o secret `ANDROID_KEY_ALIAS` (e conferir `ANDROID_KEY_PASSWORD`).
-3. Actions → APK Android → Run workflow na `main` (sem marcar
-   `chave_descartavel`). Pronto quando a release `android-latest` tiver
-   `beyond-jump-mobile.apk`, `.sha256` e `update.json`.
+1. Instalar o APK num celular, abrir, conferir o tema Beyond e baixar um
+   personagem do catálogo.
+2. Trocar o branch padrão do repositório para `main` (Settings → General).
+3. Mandar os ícones do BJUS (README: "Ícone").
