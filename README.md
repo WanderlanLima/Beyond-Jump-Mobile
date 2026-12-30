@@ -132,6 +132,10 @@ keytool -genkeypair -v -keystore beyond-jump.jks -alias beyondjump -keyalg RSA -
 base64 -w0 beyond-jump.jks
 ```
 
+O passo "Confere a chave" do workflow abre o keystore antes de compilar e diz
+o que não bate (senha do keystore, alias, senha da chave) sem mostrar nenhum
+valor. Um alias com espaço ou quebra de linha nas pontas é aceito com aviso.
+
 Pode ser a mesma chave do Wugen ou outra; como o `applicationId` é outro, os
 dois apps convivem de qualquer jeito.
 

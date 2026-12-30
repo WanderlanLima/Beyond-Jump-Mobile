@@ -74,10 +74,56 @@ jobs:
           else
             echo "::warning::sem o secret ANDROID_KEYSTORE_BASE64: assinado com uma chave descartável, este APK não instala por cima de outro"
           fi
+      # o Gradle só descobre um alias ou senha errados no fim, ao empacotar, e
+      # sem dizer o quê: confere antes. Não imprime nenhum valor (repo público).
+      - name: Confere a chave
+        if: env.ANDROID_KEYSTORE != ''
+        env:
+          STORE_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ -n "$STORE_PW" ] || fail "ANDROID_KEYSTORE_BASE64 existe mas ANDROID_KEYSTORE_PASSWORD está vazio"
+          [ -n "$ALIAS" ] || fail "ANDROID_KEYSTORE_BASE64 existe mas ANDROID_KEY_ALIAS está vazio"
+          [ -n "$KEY_PW" ] || fail "ANDROID_KEYSTORE_BASE64 existe mas ANDROID_KEY_PASSWORD está vazio"
+          kt() { keytool -J-Duser.language=en -J-Duser.country=US "$@"; }
+          list="$RUNNER_TEMP/keystore.txt"
+          kt -list -v -keystore "$ANDROID_KEYSTORE" -storepass "$STORE_PW" > "$list" 2>&1 \
+            || fail "o keystore não abre com ANDROID_KEYSTORE_PASSWORD: a senha está errada ou ANDROID_KEYSTORE_BASE64 não é o base64 de um keystore ($(grep -m1 -i 'exception\|error' "$list" | sed 's/^[^:]*: //' | cut -c1-120))"
+          mapfile -t aliases < <(sed -n 's/^Alias name: //p' "$list")
+          echo "keystore: $(sed -n 's/^Keystore type: //p' "$list"), ${#aliases[@]} entrada(s), $(grep -c '^Entry type: PrivateKeyEntry' "$list") com chave privada"
+          trimmed=$(printf '%s' "$ALIAS" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+          lower=$(printf '%s' "$trimmed" | tr '[:upper:]' '[:lower:]')
+          exact= loose=()
+          for a in "${aliases[@]}"; do
+            [ "$a" = "$ALIAS" ] && exact=$a
+            [ "$(printf '%s' "$a" | tr '[:upper:]' '[:lower:]')" = "$lower" ] && loose+=("$a")
+          done
+          if [ -n "$exact" ]; then
+            use=$exact
+          elif [ "${#loose[@]}" -ge 1 ]; then
+            # o keytool lista os aliases em minúsculas e o Java os procura sem
+            # olhar maiúsculas: o que sobra de diferença são espaços nas pontas
+            use=$trimmed
+            [ "$trimmed" != "$ALIAS" ] && echo "::warning::ANDROID_KEY_ALIAS tem espaço ou quebra de linha nas pontas: usando o alias sem eles"
+          else
+            fail "nenhuma das ${#aliases[@]} entrada(s) do keystore tem o alias de ANDROID_KEY_ALIAS (${#ALIAS} caracteres), nem ignorando espaços nas pontas e maiúsculas. Veja os aliases com: keytool -list -v -keystore SEU_ARQUIVO | grep 'Alias name'"
+          fi
+          echo "::add-mask::$use"
+          kt -certreq -alias "$use" -keystore "$ANDROID_KEYSTORE" -storepass "$STORE_PW" -keypass "$KEY_PW" > /dev/null 2>&1 \
+            || fail "o alias existe, mas a chave não abre com ANDROID_KEY_PASSWORD (num keystore PKCS12 ela costuma ser igual a ANDROID_KEYSTORE_PASSWORD)"
+          echo "chave conferida"
+          {
+            echo "KEY_ALIAS<<__FIM__"
+            echo "$use"
+            echo "__FIM__"
+          } >> "$GITHUB_ENV"
       - name: Build
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          # o alias que "Confere a chave" achou no keystore
+          ANDROID_KEY_ALIAS: ${{ env.KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           OFFICIAL_SERVER: ${{ vars.RUGEN_OFFICIAL_SERVER }}
           # a chave pública com que play.rugen.dev assina (GET /v1/identity), a mesma do Wugen
